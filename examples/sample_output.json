@@ -1,0 +1,71 @@
+{
+  "rows": 5,
+  "columns": 3,
+  "duplicate_rows": 1,
+  "column_profiles": [
+    {
+      "name": "city",
+      "type": "text",
+      "missing": 0,
+      "unique": 4,
+      "top_values": [
+        {
+          "value": "Taipei",
+          "count": 2
+        },
+        {
+          "value": "Taichung",
+          "count": 1
+        },
+        {
+          "value": "Kaohsiung",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "population",
+      "type": "number",
+      "missing": 1,
+      "unique": 3,
+      "top_values": [
+        {
+          "value": "2600000",
+          "count": 2
+        },
+        {
+          "value": "2800000",
+          "count": 1
+        },
+        {
+          "value": "1850000",
+          "count": 1
+        }
+      ],
+      "min": 1850000.0,
+      "max": 2800000.0,
+      "mean": 2462500.0,
+      "median": 2600000.0
+    },
+    {
+      "name": "region",
+      "type": "text",
+      "missing": 0,
+      "unique": 3,
+      "top_values": [
+        {
+          "value": "North",
+          "count": 2
+        },
+        {
+          "value": "South",
+          "count": 2
+        },
+        {
+          "value": "Central",
+          "count": 1
+        }
+      ]
+    }
+  ]
+}
