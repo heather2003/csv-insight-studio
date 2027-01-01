@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CSV Insight Studio</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 880px; padding: 0 1rem; color: #1a1a2e; }
+  textarea { width: 100%; min-height: 160px; font-family: ui-monospace, monospace; }
+  button { padding: .5rem 1rem; margin: .5rem .5rem .5rem 0; cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+  th, td { border: 1px solid #ccc; padding: .4rem .6rem; text-align: left; }
+  th { background: #f0f0f5; }
+  .note { color: #555; }
+</style>
+</head>
+<body>
+<h1>CSV Insight Studio</h1>
+<p class="note">Paste CSV data or choose a file. Everything runs locally in your browser — nothing is uploaded.</p>
+<textarea id="input">city,population,region
+Taipei,2600000,North
+Taichung,2800000,Central
+Taipei,2600000,North
+Kaohsiung,,South
+Tainan,1850000,South</textarea>
+<div>
+  <button id="analyze">Analyze</button>
+  <input type="file" id="file" accept=".csv,text/csv">
+  <button id="download" disabled>Download JSON report</button>
+</div>
+<div id="output"></div>
+<footer class="note"><p>Source code: <a href="https://github.com/heather2003/csv-insight-studio" target="_blank" rel="noopener">github.com/heather2003/csv-insight-studio</a></p></footer>
+<script>
+function parseCSV(text) {
+  const rows = []; let row = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else quoted = false; }
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); cell = ""; rows.push(row); row = [];
+    } else cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(v => v.trim() !== ""));
+}
+function profileCSV(text) {
+  const rows = parseCSV(text);
+  if (!rows.length) return { rows: 0, columns: 0, duplicate_rows: 0, column_profiles: [] };
+  const header = rows[0].map((h, i) => h.trim() || "column_" + (i + 1));
+  const data = rows.slice(1).map(r => header.map((_, i) => (r[i] ?? "")));
+  const seen = new Map();
+  data.forEach(r => { const k = r.join("\u0001"); seen.set(k, (seen.get(k) || 0) + 1); });
+  const duplicates = [...seen.values()].reduce((s, n) => s + Math.max(0, n - 1), 0);
+  const profiles = header.map((name, idx) => {
+    const values = data.map(r => r[idx].trim());
+    const present = values.filter(v => v !== "");
+    const numeric = present.map(v => Number(v.replace(/,/g, ""))).filter(v => !Number.isNaN(v));
+    const isNumeric = present.length > 0 && numeric.length === present.length;
+    const counts = new Map();
+    present.forEach(v => counts.set(v, (counts.get(v) || 0) + 1));
+    const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)
+      .map(([value, count]) => ({ value, count }));
+    const p = { name, type: isNumeric ? "number" : "text",
+      missing: values.length - present.length, unique: new Set(present).size, top_values: top };
+    if (isNumeric) {
+      const sorted = [...numeric].sort((a, b) => a - b);
+      p.min = sorted[0]; p.max = sorted[sorted.length - 1];
+      p.mean = Math.round(numeric.reduce((s, v) => s + v, 0) / numeric.length * 10000) / 10000;
+      p.median = sorted.length % 2 ? sorted[(sorted.length - 1) / 2]
+        : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+    }
+    return p;
+  });
+  return { rows: data.length, columns: header.length, duplicate_rows: duplicates, column_profiles: profiles };
+}
+let lastReport = null;
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function analyze() {
+  lastReport = profileCSV(document.getElementById("input").value);
+  const r = lastReport;
+  let html = `<p><strong>${r.rows}</strong> rows · <strong>${r.columns}</strong> columns · <strong>${r.duplicate_rows}</strong> duplicate rows</p>`;
+  html += "<table><tr><th>Column</th><th>Type</th><th>Missing</th><th>Unique</th><th>Min</th><th>Max</th><th>Mean</th><th>Top values</th></tr>";
+  for (const p of r.column_profiles) {
+    html += `<tr><td>${esc(p.name)}</td><td>${p.type}</td><td>${p.missing}</td><td>${p.unique}</td>` +
+      `<td>${p.min ?? "—"}</td><td>${p.max ?? "—"}</td><td>${p.mean ?? "—"}</td>` +
+      `<td>${p.top_values.map(t => esc(t.value) + " (" + t.count + ")").join(", ")}</td></tr>`;
+  }
+  document.getElementById("output").innerHTML = html + "</table>";
+  document.getElementById("download").disabled = false;
+}
+document.getElementById("analyze").addEventListener("click", analyze);
+document.getElementById("file").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  document.getElementById("input").value = await f.text(); analyze();
+});
+document.getElementById("download").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = "csv-insight-report.json"; a.click(); URL.revokeObjectURL(a.href);
+});
+analyze();
+</script>
+</body>
+</html>
